@@ -41,7 +41,8 @@ window.scrollTo(0, 0);
 /* ----------------------------------------------------------
    2. GSAP HERO ENTRANCE ANIMATION
    ---------------------------------------------------------- */
-window.addEventListener('load', () => {
+// With deferred scripts, 'load' may already have fired; handle both cases.
+function runHeroAnimation() {
   gsap.registerPlugin(ScrollTrigger);
 
   const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
@@ -99,7 +100,14 @@ window.addEventListener('load', () => {
     { opacity: 1, duration: 0.8 },
     1.5
   );
-});
+}
+
+// Fire hero animation once GSAP is available + page is loaded
+if (document.readyState === 'complete') {
+  runHeroAnimation();
+} else {
+  window.addEventListener('load', runHeroAnimation);
+}
 
 /* ----------------------------------------------------------
    3. PARALLAX SCROLL (HERO IMAGE + TEXT FADE)
@@ -291,6 +299,11 @@ function initModal() {
     // Hover: silently preview the video
     card.addEventListener('mouseenter', () => {
       if (preview) {
+        // If lazy-load hasn't fired yet, set src now on hover
+        if (!preview.src && preview.dataset.src) {
+          preview.src = preview.dataset.src;
+          preview.load();
+        }
         preview.currentTime = 0;
         preview.play().catch(() => {});
       }
@@ -435,6 +448,34 @@ function initLightbox() {
 }
 
 /* ----------------------------------------------------------
+   10. LAZY-LOAD VIDEO PREVIEWS (IntersectionObserver)
+       Videos use data-src instead of src so the browser
+       never fetches S3 until the card enters the viewport.
+   ---------------------------------------------------------- */
+function initVideoLazyLoad() {
+  const videos = document.querySelectorAll('video.work-card__preview[data-src]');
+  if (!videos.length) return;
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const video = entry.target;
+        if (!video.src) {
+          video.src = video.dataset.src;
+          video.load();
+        }
+        observer.unobserve(video);
+      }
+    });
+  }, {
+    rootMargin: '200px 0px', // start loading 200px before entering viewport
+    threshold: 0,
+  });
+
+  videos.forEach(video => observer.observe(video));
+}
+
+/* ----------------------------------------------------------
    INIT ALL
    ---------------------------------------------------------- */
 document.addEventListener('DOMContentLoaded', () => {
@@ -450,5 +491,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initLightbox();
     initCursorGlow();
     initHamburger();
+    initVideoLazyLoad();
   });
 });

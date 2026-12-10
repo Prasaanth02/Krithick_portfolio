@@ -7,11 +7,25 @@
   <title>Krithick vasan — Cinematographer & Video Editor</title>
   <meta name="description"
     content="Cinematic portfolio of Alex Mercer — Videographer & Video Editor specializing in storytelling through motion." />
+  <!-- Preconnect to font and S3 origins early -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
+  <link rel="preconnect" href="https://portfolio-vid.s3.us-east-1.amazonaws.com" crossorigin />
+  <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
+
+  <!-- Preload the hero image (above the fold — highest priority) -->
+  <link rel="preload" as="image" href="assets/Profile/Profile_1.png" fetchpriority="high" />
+
+  <!-- Load fonts without blocking render -->
+  <link rel="preload" as="style"
     href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700;800&family=Montserrat:wght@300;400;600;700;900&family=Poppins:wght@300;400;600&display=swap"
-    rel="stylesheet" />
+    onload="this.rel='stylesheet'" />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700;800&family=Montserrat:wght@300;400;600;700;900&family=Poppins:wght@300;400;600&display=swap"
+      rel="stylesheet" />
+  </noscript>
+
   <link rel="stylesheet" href="style.css" />
 </head>
 
@@ -40,7 +54,7 @@
 
     <!-- Hero image -->
     <div class="hero__image-wrap" id="heroImageWrap">
-      <img src="assets/Profile/Profile_1.png" alt="Krithick Vasan — Videographer" class="hero__image" id="heroImage" />
+      <img src="assets/Profile/Profile_1.png" alt="Krithick Vasan — Videographer" class="hero__image" id="heroImage" loading="eager" decoding="async" fetchpriority="high" />
       <div class="hero__image-gradient"></div>
     </div>
 
@@ -77,7 +91,7 @@
       <!-- INSTAGRAM REELS -->
       <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels.mp4" data-title="Instagram Reels">
         <div class="work-card__thumb">
-          <video class="work-card__preview" src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels.mp4" muted loop playsinline preload="none"></video>
+          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels.mp4" muted loop playsinline preload="none"></video>
           <div class="work-card__overlay">
             <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
             <p class="work-card__label">Instagram Reels</p>
@@ -92,7 +106,7 @@
       <!-- INSTAGRAM REELS VOL. 2 -->
       <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels+(2).mp4" data-title="Instagram Reels Vol. 2">
         <div class="work-card__thumb">
-          <video class="work-card__preview" src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels+(2).mp4" muted loop playsinline preload="none"></video>
+          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels+(2).mp4" muted loop playsinline preload="none"></video>
           <div class="work-card__overlay">
             <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
             <p class="work-card__label">Instagram Reels</p>
@@ -107,7 +121,7 @@
       <!-- CINEMATIC WEDDING -->
       <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Wedding+Shoot.mp4" data-title="Cinematic Wedding Edits">
         <div class="work-card__thumb">
-          <video class="work-card__preview" src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Wedding+Shoot.mp4" muted loop playsinline preload="none"></video>
+          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Wedding+Shoot.mp4" muted loop playsinline preload="none"></video>
           <div class="work-card__overlay">
             <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
             <p class="work-card__label">Wedding</p>
@@ -122,7 +136,7 @@
       <!-- AUTOMOBILE EDITS -->
       <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Automobile+Edits.mp4" data-title="Automobile Edits">
         <div class="work-card__thumb">
-          <video class="work-card__preview" src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Automobile+Edits.mp4" muted loop playsinline preload="none"></video>
+          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Automobile+Edits.mp4" muted loop playsinline preload="none"></video>
           <div class="work-card__overlay">
             <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
             <p class="work-card__label">Automobile</p>
@@ -137,7 +151,7 @@
       <!-- INSTAGRAM PROMOTION -->
       <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Promotion.mp4" data-title="Instagram Promotion">
         <div class="work-card__thumb">
-          <video class="work-card__preview" src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Promotion.mp4" muted loop playsinline preload="none"></video>
+          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Promotion.mp4" muted loop playsinline preload="none"></video>
           <div class="work-card__overlay">
             <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
             <p class="work-card__label">Promotion</p>
@@ -152,7 +166,7 @@
       <!-- PERSONAL EDIT -->
       <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/personal+edit.mp4" data-title="Personal Edit">
         <div class="work-card__thumb">
-          <video class="work-card__preview" src="https://portfolio-vid.s3.us-east-1.amazonaws.com/personal+edit.mp4" muted loop playsinline preload="none"></video>
+          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/personal+edit.mp4" muted loop playsinline preload="none"></video>
           <div class="work-card__overlay">
             <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
             <p class="work-card__label">Personal</p>
@@ -174,8 +188,10 @@
       <h2 class="section-title">Poster Design<span class="accent">.</span></h2>
     </div>
     <div class="photos__grid" id="photosGrid">
-      <div class="photo-item" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg">
-        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg" alt="Poster Design 1" loading="lazy" />
+
+      <!-- Portrait 1: Nissan — left col, row 1 -->
+      <div class="photo-item photo-item--portrait" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg">
+        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg" alt="Nissan Poster" loading="lazy" decoding="async" />
         <div class="photo-item__overlay">
           <div class="photo-item__zoom">
             <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
@@ -184,8 +200,10 @@
           </div>
         </div>
       </div>
-      <div class="photo-item" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg">
-        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg" alt="Poster Design 2" loading="lazy" />
+
+      <!-- Landscape 1: AC — right col, row 1 -->
+      <div class="photo-item photo-item--landscape" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg">
+        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg" alt="Annai AC Poster" loading="lazy" decoding="async" />
         <div class="photo-item__overlay">
           <div class="photo-item__zoom">
             <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
@@ -194,8 +212,10 @@
           </div>
         </div>
       </div>
-      <div class="photo-item" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg">
-        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg" alt="Poster Design 3" loading="lazy" />
+
+      <!-- Landscape 2: Poster 3 — right col, row 2 -->
+      <div class="photo-item photo-item--landscape" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg">
+        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg" alt="Poster Design 3" loading="lazy" decoding="async" />
         <div class="photo-item__overlay">
           <div class="photo-item__zoom">
             <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
@@ -204,6 +224,19 @@
           </div>
         </div>
       </div>
+
+      <!-- Portrait 2: Food — left col, row 2 -->
+      <div class="photo-item photo-item--portrait" data-src="Posters/Food poster.jpeg">
+        <img src="Posters/Food poster.jpeg" alt="Food Poster Design" loading="lazy" decoding="async" />
+        <div class="photo-item__overlay">
+          <div class="photo-item__zoom">
+            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
     </div>
 
   </section>
@@ -309,10 +342,10 @@
     <img class="lightbox__img" id="lightboxImg" src="" alt="Poster fullscreen" />
   </div>
 
-  <!-- GSAP CDN -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-  <script src="script.js"></script>
+  <!-- GSAP CDN (deferred — non-blocking) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+  <script src="script.js" defer></script>
 </body>
 
 </html>
