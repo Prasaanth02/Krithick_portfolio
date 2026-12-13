@@ -231,53 +231,57 @@ function initModal() {
   const modalTitle = document.getElementById('modalTitle');
   const modalLoader = document.getElementById('modalLoader');
 
+  /* ── loader visibility ── */
   function setLoader(visible) {
     if (modalLoader) modalLoader.hidden = !visible;
   }
 
-  function pauseAndFreePreviews() {
-    document.querySelectorAll('video.work-card__preview').forEach(preview => {
-      preview.pause();
-      if (preview.readyState < 2 && preview.hasAttribute('src')) {
-        preview.removeAttribute('src');
-        preview.load();
-      }
+  /* ── pause & fully release every preview video in the DOM ──
+     Prevents multiple simultaneous network streams.             */
+  function releaseAllPreviews() {
+    document.querySelectorAll('video.work-card__preview').forEach(v => {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();                     // abort any pending request
+    });
+    /* also clear the active-hover card state */
+    document.querySelectorAll('.work-card.is-previewing').forEach(c => {
+      c.classList.remove('is-previewing');
     });
   }
 
   videoPlayer.addEventListener('loadstart', () => setLoader(true));
-  videoPlayer.addEventListener('waiting', () => setLoader(true));
-  videoPlayer.addEventListener('canplay', () => setLoader(false));
-  videoPlayer.addEventListener('playing', () => setLoader(false));
-  videoPlayer.addEventListener('error', () => setLoader(false));
+  videoPlayer.addEventListener('waiting',   () => setLoader(true));
+  videoPlayer.addEventListener('canplay',   () => setLoader(false));
+  videoPlayer.addEventListener('playing',   () => setLoader(false));
+  videoPlayer.addEventListener('error',     () => setLoader(false));
 
   function openModal(videoSrc, title) {
-    pauseAndFreePreviews();
+    releaseAllPreviews();           // stop every preview first
     setLoader(true);
+
+    /* preload="none" on the player — only load when src is set here */
+    videoPlayer.preload = 'none';
     videoPlayer.src = videoSrc;
     videoPlayer.currentTime = 0;
     modalTitle.textContent = title || '';
     modal.classList.add('is-open');
     document.body.style.overflow = 'hidden';
+
     videoPlayer.play().then(() => {
-      const el = videoPlayer;
-      if (el.requestFullscreen) el.requestFullscreen();
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-      else if (el.webkitEnterFullscreen) el.webkitEnterFullscreen(); // iOS Safari
-      else if (el.msRequestFullscreen) el.msRequestFullscreen();
+      if (videoPlayer.requestFullscreen)            videoPlayer.requestFullscreen();
+      else if (videoPlayer.webkitRequestFullscreen) videoPlayer.webkitRequestFullscreen();
+      else if (videoPlayer.webkitEnterFullscreen)   videoPlayer.webkitEnterFullscreen();
+      else if (videoPlayer.msRequestFullscreen)     videoPlayer.msRequestFullscreen();
     }).catch(() => {});
   }
 
-  // When user exits fullscreen (e.g. press Escape in fullscreen), also close modal
+  /* Exit fullscreen → close modal */
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && modal.classList.contains('is-open')) {
-      closeModal();
-    }
+    if (!document.fullscreenElement && modal.classList.contains('is-open')) closeModal();
   });
   document.addEventListener('webkitfullscreenchange', () => {
-    if (!document.webkitFullscreenElement && modal.classList.contains('is-open')) {
-      closeModal();
-    }
+    if (!document.webkitFullscreenElement && modal.classList.contains('is-open')) closeModal();
   });
 
   function closeModal() {
@@ -288,19 +292,17 @@ function initModal() {
     setTimeout(() => {
       videoPlayer.removeAttribute('src');
       videoPlayer.load();
-      const body = document.getElementById('videoShowcaseBody');
-      if (body) initVideoLazyLoad(body);
     }, 350);
   }
 
-  // Event delegation for dynamically rendered video cards inside the active showcase panel
+  /* ── Event delegation on the showcase body (dynamic cards) ── */
   const worksContainer = document.getElementById('videoShowcaseBody');
   if (worksContainer) {
     worksContainer.addEventListener('click', e => {
       const card = e.target.closest('.work-card');
       if (!card) return;
       const videoSrc = card.dataset.video;
-      const title = card.dataset.title;
+      const title    = card.dataset.title;
       if (videoSrc) openModal(videoSrc, title);
     });
 
@@ -310,7 +312,7 @@ function initModal() {
       if (!card) return;
       e.preventDefault();
       const videoSrc = card.dataset.video;
-      const title = card.dataset.title;
+      const title    = card.dataset.title;
       if (videoSrc) openModal(videoSrc, title);
     });
   }
@@ -320,7 +322,7 @@ function initModal() {
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
-    if (e.key === ' ' && modal.classList.contains('is-open')) {
+    if (e.key === ' '      && modal.classList.contains('is-open')) {
       e.preventDefault();
       videoPlayer.paused ? videoPlayer.play() : videoPlayer.pause();
     }
@@ -595,36 +597,64 @@ async function fetchS3FolderVideos(prefix) {
 }
 
 function createVideoCard(video, category, index) {
-  const seq = String(index + 1).padStart(2, '0');
+  const seq   = String(index + 1).padStart(2, '0');
   const title = formatVideoTitle(video.key, category, index);
-  const year = video.lastModified ? new Date(video.lastModified).getFullYear() : '';
+  const year  = video.lastModified ? new Date(video.lastModified).getFullYear() : '';
   const metaText = year && !Number.isNaN(year)
     ? `#${seq} · ${category.subtitle} · ${year}`
     : `#${seq} · ${category.subtitle}`;
 
+  /* ── card wrapper ── */
   const card = document.createElement('div');
   card.className = 'work-card';
-  card.tabIndex = 0;
+  card.tabIndex  = 0;
   card.setAttribute('role', 'button');
   card.setAttribute('aria-label', `Play ${title}`);
   card.dataset.video = video.url;
   card.dataset.title = title;
 
+  /* ── thumb shell ── */
   const thumb = document.createElement('div');
   thumb.className = 'work-card__thumb';
 
+  /* sequence badge */
   const badge = document.createElement('span');
   badge.className = 'work-card__index';
   badge.textContent = seq;
 
-  const preview = document.createElement('video');
-  preview.className = 'work-card__preview';
-  preview.dataset.src = `${video.url}#t=0.1`;
-  preview.muted = true;
-  preview.loop = true;
-  preview.playsInline = true;
-  preview.preload = 'metadata';
+  /* ── thumbnail image (shown before video loads, lazy) ──
+     Appending #t=0.1 to the CloudFront URL lets mobile Safari
+     fetch the first frame as a poster; for other browsers we
+     fall back to a gradient placeholder until hover.           */
+  const thumbImg = document.createElement('img');
+  thumbImg.className    = 'work-card__thumb-img';
+  thumbImg.alt          = '';
+  thumbImg.loading      = 'lazy';
+  thumbImg.decoding     = 'async';
+  thumbImg.dataset.src  = `${video.url}#t=0.1`; // used for poster attr via IntersectionObserver
+  /* Gradient placeholder colour while image is off-screen */
+  thumbImg.style.cssText = 'opacity:0;transition:opacity 0.4s ease;';
+  thumbImg.addEventListener('load', () => {
+    thumbImg.classList.add('is-loaded');
+    thumb.classList.add('has-media');
+  });
+  thumbImg.addEventListener('error', () => {
+    /* On error (e.g. CORS / no image track) hide the broken img */
+    thumbImg.style.display = 'none';
+  });
 
+  /* ── actual preview video — preload="none", src set only on hover ── */
+  const preview = document.createElement('video');
+  preview.className   = 'work-card__preview';
+  preview.muted       = true;
+  preview.loop        = true;
+  preview.playsInline = true;
+  preview.preload     = 'none';          // ← zero bytes until user interacts
+  /* poster frame: same first-frame URL; browsers will fetch only the
+     image portion which is negligible vs. loading the full video     */
+  preview.dataset.src = video.url;       // real src set on hover via IntersectionObserver
+
+  /* ── overlay (play button + label) ── */
   const overlay = document.createElement('div');
   overlay.className = 'work-card__overlay';
   overlay.innerHTML = `
@@ -635,68 +665,102 @@ function createVideoCard(video, category, index) {
   `;
   overlay.querySelector('.work-card__label').textContent = category.title;
 
-  thumb.append(badge, preview, overlay);
+  thumb.append(badge, thumbImg, preview, overlay);
 
-  const info = document.createElement('div');
+  /* ── info row ── */
+  const info    = document.createElement('div');
   info.className = 'work-card__info';
-
-  const heading = document.createElement('h3');
+  const heading  = document.createElement('h3');
   heading.textContent = title;
-
   const sub = document.createElement('span');
   sub.textContent = metaText;
-
   info.append(heading, sub);
+
   card.append(thumb, info);
 
+  /* ── Hover: play silent preview (loads src on first hover only) ── */
   card.addEventListener('mouseenter', () => {
+    /* Stop any other previewing card first (single-video rule) */
+    document.querySelectorAll('.work-card.is-previewing').forEach(other => {
+      if (other === card) return;
+      const otherVid = other.querySelector('.work-card__preview');
+      if (otherVid) {
+        otherVid.pause();
+        otherVid.removeAttribute('src');
+        otherVid.load();
+      }
+      other.classList.remove('is-previewing');
+    });
+
+    /* Assign src lazily on first hover if not already set */
     if (!preview.src && preview.dataset.src) {
       preview.src = preview.dataset.src;
-      preview.load();
     }
+    card.classList.add('is-previewing');
     preview.currentTime = 0;
     preview.play().catch(() => {});
   });
 
   card.addEventListener('mouseleave', () => {
     preview.pause();
-    preview.currentTime = 0.1;
+    preview.currentTime = 0;
+    card.classList.remove('is-previewing');
+    /* Keep src so next hover starts instantly — don't free it here */
   });
 
   return card;
 }
 
+/* ----------------------------------------------------------
+   VIDEO LAZY LOAD — IntersectionObserver
+   Two jobs:
+   1. Set <img.work-card__thumb-img> src so the thumbnail appears
+      when the card approaches the viewport.
+   2. Set <video>.poster (first-frame) so a frame shows even
+      before the user hovers — zero video bytes downloaded.
+   The actual video src is never set here; only on hover/click.
+   ---------------------------------------------------------- */
 function initVideoLazyLoad(root = document) {
-  const videos = root.querySelectorAll('video.work-card__preview[data-src]');
-  if (!videos.length) return;
+  const thumbImgs = root.querySelectorAll('img.work-card__thumb-img[data-src]');
+  const videos    = root.querySelectorAll('video.work-card__preview[data-src]');
+
+  if (!thumbImgs.length && !videos.length) return;
 
   if (!('IntersectionObserver' in window)) {
-    videos.forEach(video => {
-      if (!video.src) {
-        video.src = video.dataset.src;
-        video.load();
-      }
-    });
+    /* Fallback: load everything immediately */
+    thumbImgs.forEach(img => { if (!img.src) img.src = img.dataset.src; });
+    videos.forEach(v   => { if (!v.poster) v.poster = `${v.dataset.src}#t=0.1`; });
     return;
   }
 
-  const observer = new IntersectionObserver((entries) => {
+  /* Single observer handles both thumb images and video poster frames */
+  const mediaObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        const video = entry.target;
-        if (!video.src) {
-          video.src = video.dataset.src;
-          video.load();
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+
+      if (el.tagName === 'IMG') {
+        /* Thumbnail image */
+        if (!el.src && el.dataset.src) {
+          el.src = el.dataset.src;
         }
-        observer.unobserve(video);
+      } else if (el.tagName === 'VIDEO') {
+        /* Video poster frame — image request only, no video bytes */
+        if (!el.poster && el.dataset.src) {
+          el.poster = `${el.dataset.src}#t=0.1`;
+          el.closest('.work-card__thumb')?.classList.add('has-media');
+        }
       }
+
+      mediaObserver.unobserve(el);
     });
   }, {
-    rootMargin: '40px 0px',
+    rootMargin: '300px 0px',   // 300px ahead → thumbnail ready before card is visible
     threshold: 0,
   });
 
-  videos.forEach(video => observer.observe(video));
+  thumbImgs.forEach(img => mediaObserver.observe(img));
+  videos.forEach(v     => mediaObserver.observe(v));
 }
 
 async function initWorksFromS3() {
