@@ -478,6 +478,7 @@ function initPostersShowcase() {
    10. DYNAMIC S3 PORTFOLIO LOADER (3 BOXES + SEQUENTIAL PANEL)
    ---------------------------------------------------------- */
 const S3_BUCKET_BASE_URL = 'https://portfolio-vid.s3.us-east-1.amazonaws.com';
+const CLOUDFRONT_BASE_URL = 'https://dxg7rsklfwdxn.cloudfront.net';
 const VIDEO_FILE_PATTERN = /\.(mp4|mov|webm|m4v|mkv)$/i;
 
 const PORTFOLIO_CATEGORIES = [
@@ -547,7 +548,7 @@ function parseS3ListXml(xmlText, prefix) {
     items.push({
       key,
       relativeName,
-      url: `${S3_BUCKET_BASE_URL}/${encodeS3Key(key)}`,
+      url: `${CLOUDFRONT_BASE_URL}/${encodeS3Key(key)}`,
       lastModified,
     });
   });
@@ -668,6 +669,16 @@ function createVideoCard(video, category, index) {
 function initVideoLazyLoad(root = document) {
   const videos = root.querySelectorAll('video.work-card__preview[data-src]');
   if (!videos.length) return;
+
+  if (!('IntersectionObserver' in window)) {
+    videos.forEach(video => {
+      if (!video.src) {
+        video.src = video.dataset.src;
+        video.load();
+      }
+    });
+    return;
+  }
 
   const observer = new IntersectionObserver((entries) => {
     entries.forEach(entry => {

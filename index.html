@@ -7,10 +7,11 @@
   <title>Krithick vasan — Cinematographer & Video Editor</title>
   <meta name="description"
     content="Cinematic portfolio of Alex Mercer — Videographer & Video Editor specializing in storytelling through motion." />
-  <!-- Preconnect to font and S3 origins early -->
+  <!-- Preconnect to font, S3 listing, and CloudFront CDN origins early -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://portfolio-vid.s3.us-east-1.amazonaws.com" crossorigin />
+  <link rel="preconnect" href="https://dxg7rsklfwdxn.cloudfront.net" />
   <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
 
   <!-- Preload the hero image (above the fold — highest priority) -->
@@ -296,7 +297,7 @@
           <span class="works__spinner" aria-hidden="true"></span>
           <span>Buffering video...</span>
         </div>
-        <video id="videoPlayer" controls autoplay playsinline preload="auto"
+        <video id="videoPlayer" controls autoplay playsinline preload="metadata"
           style="width:100%;height:100%;outline:none;background:#000;"></video>
       </div>
     </div>
