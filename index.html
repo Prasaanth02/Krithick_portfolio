@@ -86,98 +86,28 @@
       <span class="section-label">Selected Projects</span>
       <h2 class="section-title">My Work<span class="accent">.</span></h2>
     </div>
-    <div class="works__grid" id="worksGrid">
 
-      <!-- INSTAGRAM REELS -->
-      <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels.mp4" data-title="Instagram Reels">
-        <div class="work-card__thumb">
-          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels.mp4" muted loop playsinline preload="none"></video>
-          <div class="work-card__overlay">
-            <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
-            <p class="work-card__label">Instagram Reels</p>
+    <!-- 3 Category Boxes -->
+    <div class="category-boxes" id="videoCategoryBoxes" aria-label="Video Categories"></div>
+
+    <!-- Expandable Sequential Video Showcase -->
+    <div class="showcase-panel" id="videoShowcasePanel" hidden aria-live="polite">
+      <div class="showcase-panel__header">
+        <div class="showcase-panel__heading">
+          <span class="showcase-panel__num" id="showcaseNum">01</span>
+          <div>
+            <h3 class="showcase-panel__title" id="showcaseTitle"></h3>
+            <span class="showcase-panel__count" id="showcaseCount"></span>
           </div>
         </div>
-        <div class="work-card__info">
-          <h3>Instagram Reels</h3>
-          <span>2024 · Social Media</span>
-        </div>
+        <button type="button" class="showcase-panel__close" id="showcaseClose" aria-label="Close category videos">
+          <span>Close</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
       </div>
-
-      <!-- INSTAGRAM REELS VOL. 2 -->
-      <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels+(2).mp4" data-title="Instagram Reels Vol. 2">
-        <div class="work-card__thumb">
-          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Reels+(2).mp4" muted loop playsinline preload="none"></video>
-          <div class="work-card__overlay">
-            <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
-            <p class="work-card__label">Instagram Reels</p>
-          </div>
-        </div>
-        <div class="work-card__info">
-          <h3>Instagram Reels Vol. 2</h3>
-          <span>2024 · Social Media</span>
-        </div>
-      </div>
-
-      <!-- CINEMATIC WEDDING -->
-      <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Wedding+Shoot.mp4" data-title="Cinematic Wedding Edits">
-        <div class="work-card__thumb">
-          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Wedding+Shoot.mp4" muted loop playsinline preload="none"></video>
-          <div class="work-card__overlay">
-            <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
-            <p class="work-card__label">Wedding</p>
-          </div>
-        </div>
-        <div class="work-card__info">
-          <h3>Cinematic Wedding Edits</h3>
-          <span>2024 · Narrative</span>
-        </div>
-      </div>
-
-      <!-- AUTOMOBILE EDITS -->
-      <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Automobile+Edits.mp4" data-title="Automobile Edits">
-        <div class="work-card__thumb">
-          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Automobile+Edits.mp4" muted loop playsinline preload="none"></video>
-          <div class="work-card__overlay">
-            <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
-            <p class="work-card__label">Automobile</p>
-          </div>
-        </div>
-        <div class="work-card__info">
-          <h3>Automobile Edits</h3>
-          <span>2024 · Automotive</span>
-        </div>
-      </div>
-
-      <!-- INSTAGRAM PROMOTION -->
-      <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Promotion.mp4" data-title="Instagram Promotion">
-        <div class="work-card__thumb">
-          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/Instagram+Promotion.mp4" muted loop playsinline preload="none"></video>
-          <div class="work-card__overlay">
-            <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
-            <p class="work-card__label">Promotion</p>
-          </div>
-        </div>
-        <div class="work-card__info">
-          <h3>Instagram Promotion</h3>
-          <span>2024 · Creative</span>
-        </div>
-      </div>
-
-      <!-- PERSONAL EDIT -->
-      <div class="work-card" data-video="https://portfolio-vid.s3.us-east-1.amazonaws.com/personal+edit.mp4" data-title="Personal Edit">
-        <div class="work-card__thumb">
-          <video class="work-card__preview" data-src="https://portfolio-vid.s3.us-east-1.amazonaws.com/personal+edit.mp4" muted loop playsinline preload="none"></video>
-          <div class="work-card__overlay">
-            <div class="work-card__play"><svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg></div>
-            <p class="work-card__label">Personal</p>
-          </div>
-        </div>
-        <div class="work-card__info">
-          <h3>Personal Edit</h3>
-          <span>2024 · Personal</span>
-        </div>
-      </div>
-
+      <div id="videoShowcaseBody"></div>
     </div>
   </section>
 
@@ -185,60 +115,97 @@
   <section class="photos" id="photos">
     <div class="section-header">
       <span class="section-label">Still Frames</span>
-      <h2 class="section-title">Poster Design<span class="accent">.</span></h2>
-    </div>
-    <div class="photos__grid" id="photosGrid">
-
-      <!-- Portrait 1: Nissan — left col, row 1 -->
-      <div class="photo-item photo-item--portrait" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg">
-        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg" alt="Nissan Poster" loading="lazy" decoding="async" />
-        <div class="photo-item__overlay">
-          <div class="photo-item__zoom">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
-              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <!-- Landscape 1: AC — right col, row 1 -->
-      <div class="photo-item photo-item--landscape" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg">
-        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg" alt="Annai AC Poster" loading="lazy" decoding="async" />
-        <div class="photo-item__overlay">
-          <div class="photo-item__zoom">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
-              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <!-- Landscape 2: Poster 3 — right col, row 2 -->
-      <div class="photo-item photo-item--landscape" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg">
-        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg" alt="Poster Design 3" loading="lazy" decoding="async" />
-        <div class="photo-item__overlay">
-          <div class="photo-item__zoom">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
-              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <!-- Portrait 2: Food — left col, row 2 -->
-      <div class="photo-item photo-item--portrait" data-src="Posters/Food poster.jpeg">
-        <img src="Posters/Food poster.jpeg" alt="Food Poster Design" loading="lazy" decoding="async" />
-        <div class="photo-item__overlay">
-          <div class="photo-item__zoom">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
-              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-
+      <h2 class="section-title">Creative and Graphic Designs<span class="accent">.</span></h2>
     </div>
 
+    <!-- 1 Showcase Box for Creative and Graphic Designs -->
+    <button type="button" class="poster-box" id="posterBoxBtn" aria-expanded="false" aria-controls="postersShowcasePanel">
+      <div class="poster-box__preview">
+        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg" alt="" loading="lazy" decoding="async" />
+        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg" alt="" loading="lazy" decoding="async" />
+        <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg" alt="" loading="lazy" decoding="async" />
+        <img src="Posters/Food poster.jpeg" alt="" loading="lazy" decoding="async" />
+        <div class="poster-box__scrim"></div>
+      </div>
+      <div class="poster-box__content">
+        <div class="poster-box__meta">
+          <span class="category-box__num">04</span>
+          <span class="category-box__badge">4 Designs</span>
+        </div>
+        <h3 class="category-box__title">Creative and Graphic Designs</h3>
+        <p class="category-box__desc">Editorial, automotive, commercial &amp; food poster designs.</p>
+        <span class="category-box__cta" id="posterBoxCta">View Designs →</span>
+      </div>
+    </button>
+
+    <!-- Sequential Posters Panel -->
+    <div class="showcase-panel showcase-panel--posters" id="postersShowcasePanel" hidden>
+      <div class="showcase-panel__header">
+        <div class="showcase-panel__heading">
+          <span class="showcase-panel__num">04</span>
+          <div>
+            <h3 class="showcase-panel__title">Creative and Graphic Designs</h3>
+            <span class="showcase-panel__count">4 Designs · Sequential Gallery</span>
+          </div>
+        </div>
+        <button type="button" class="showcase-panel__close" id="postersClose" aria-label="Close designs">
+          <span>Close</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="posters__grid" id="photosGrid">
+        <div class="photo-item" tabindex="0" role="button" aria-label="View Poster 01: Nissan Poster" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg">
+          <span class="work-card__index">01</span>
+          <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.01 PM.jpeg" alt="Nissan Poster" loading="lazy" decoding="async" />
+          <div class="photo-item__overlay">
+            <div class="photo-item__zoom">
+              <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="photo-item" tabindex="0" role="button" aria-label="View Poster 02: Annai AC Poster" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg">
+          <span class="work-card__index">02</span>
+          <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.02 PM.jpeg" alt="Annai AC Poster" loading="lazy" decoding="async" />
+          <div class="photo-item__overlay">
+            <div class="photo-item__zoom">
+              <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="photo-item" tabindex="0" role="button" aria-label="View Poster 03: Poster Design 3" data-src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg">
+          <span class="work-card__index">03</span>
+          <img src="Posters/WhatsApp Image 2026-05-11 at 7.26.03 PM.jpeg" alt="Poster Design 3" loading="lazy" decoding="async" />
+          <div class="photo-item__overlay">
+            <div class="photo-item__zoom">
+              <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="photo-item" tabindex="0" role="button" aria-label="View Poster 04: Food Poster Design" data-src="Posters/Food poster.jpeg">
+          <span class="work-card__index">04</span>
+          <img src="Posters/Food poster.jpeg" alt="Food Poster Design" loading="lazy" decoding="async" />
+          <div class="photo-item__overlay">
+            <div class="photo-item__zoom">
+              <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" width="28" height="28">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- SERVICES SECTION -->
@@ -325,7 +292,11 @@
       </button>
       <div class="modal__title" id="modalTitle"></div>
       <div class="modal__video">
-        <video id="videoPlayer" controls autoplay playsinline
+        <div class="modal__loader" id="modalLoader" hidden>
+          <span class="works__spinner" aria-hidden="true"></span>
+          <span>Buffering video...</span>
+        </div>
+        <video id="videoPlayer" controls autoplay playsinline preload="auto"
           style="width:100%;height:100%;outline:none;background:#000;"></video>
       </div>
     </div>

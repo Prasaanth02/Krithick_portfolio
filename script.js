@@ -133,34 +133,6 @@ function initParallax() {
    4. SECTION REVEAL ANIMATIONS
    ---------------------------------------------------------- */
 function initSectionAnimations() {
-  // Works cards — stagger
-  gsap.fromTo('.work-card',
-    { y: 60, opacity: 0 },
-    {
-      y: 0, opacity: 1, duration: 0.9, stagger: 0.12,
-      ease: 'power3.out',
-      scrollTrigger: {
-        trigger: '#worksGrid',
-        start: 'top 85%',
-        toggleActions: 'play none none reverse',
-      }
-    }
-  );
-
-  // Photos grid
-  gsap.fromTo('.photo-item',
-    { scale: 0.95, opacity: 0 },
-    {
-      scale: 1, opacity: 1, duration: 0.8, stagger: 0.1,
-      ease: 'power3.out',
-      scrollTrigger: {
-        trigger: '#photosGrid',
-        start: 'top 85%',
-        toggleActions: 'play none none reverse',
-      }
-    }
-  );
-
   // Service cards
   gsap.fromTo('.service-card',
     { y: 50, opacity: 0 },
@@ -257,8 +229,31 @@ function initModal() {
   const modalClose = document.getElementById('modalClose');
   const modalBackdrop = document.getElementById('modalBackdrop');
   const modalTitle = document.getElementById('modalTitle');
+  const modalLoader = document.getElementById('modalLoader');
+
+  function setLoader(visible) {
+    if (modalLoader) modalLoader.hidden = !visible;
+  }
+
+  function pauseAndFreePreviews() {
+    document.querySelectorAll('video.work-card__preview').forEach(preview => {
+      preview.pause();
+      if (preview.readyState < 2 && preview.hasAttribute('src')) {
+        preview.removeAttribute('src');
+        preview.load();
+      }
+    });
+  }
+
+  videoPlayer.addEventListener('loadstart', () => setLoader(true));
+  videoPlayer.addEventListener('waiting', () => setLoader(true));
+  videoPlayer.addEventListener('canplay', () => setLoader(false));
+  videoPlayer.addEventListener('playing', () => setLoader(false));
+  videoPlayer.addEventListener('error', () => setLoader(false));
 
   function openModal(videoSrc, title) {
+    pauseAndFreePreviews();
+    setLoader(true);
     videoPlayer.src = videoSrc;
     videoPlayer.currentTime = 0;
     modalTitle.textContent = title || '';
@@ -288,40 +283,37 @@ function initModal() {
   function closeModal() {
     modal.classList.remove('is-open');
     document.body.style.overflow = '';
+    setLoader(false);
     videoPlayer.pause();
-    setTimeout(() => { videoPlayer.src = ''; }, 400);
+    setTimeout(() => {
+      videoPlayer.removeAttribute('src');
+      videoPlayer.load();
+      const body = document.getElementById('videoShowcaseBody');
+      if (body) initVideoLazyLoad(body);
+    }, 350);
   }
 
-  // Click to open modal
-  document.querySelectorAll('.work-card').forEach(card => {
-    const preview = card.querySelector('.work-card__preview');
-
-    // Hover: silently preview the video
-    card.addEventListener('mouseenter', () => {
-      if (preview) {
-        // If lazy-load hasn't fired yet, set src now on hover
-        if (!preview.src && preview.dataset.src) {
-          preview.src = preview.dataset.src;
-          preview.load();
-        }
-        preview.currentTime = 0;
-        preview.play().catch(() => {});
-      }
-    });
-    card.addEventListener('mouseleave', () => {
-      if (preview) {
-        preview.pause();
-        preview.currentTime = 0;
-      }
-    });
-
-    // Click: open fullscreen modal
-    card.addEventListener('click', () => {
+  // Event delegation for dynamically rendered video cards inside the active showcase panel
+  const worksContainer = document.getElementById('videoShowcaseBody');
+  if (worksContainer) {
+    worksContainer.addEventListener('click', e => {
+      const card = e.target.closest('.work-card');
+      if (!card) return;
       const videoSrc = card.dataset.video;
       const title = card.dataset.title;
       if (videoSrc) openModal(videoSrc, title);
     });
-  });
+
+    worksContainer.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.work-card');
+      if (!card) return;
+      e.preventDefault();
+      const videoSrc = card.dataset.video;
+      const title = card.dataset.title;
+      if (videoSrc) openModal(videoSrc, title);
+    });
+  }
 
   modalClose.addEventListener('click', closeModal);
   modalBackdrop.addEventListener('click', closeModal);
@@ -437,6 +429,13 @@ function initLightbox() {
       const alt = item.querySelector('img')?.alt || '';
       openLightbox(src, alt);
     });
+    item.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      const src = item.dataset.src;
+      const alt = item.querySelector('img')?.alt || '';
+      openLightbox(src, alt);
+    });
   });
 
   lightboxClose.addEventListener('click', closeLightbox);
@@ -447,13 +446,227 @@ function initLightbox() {
   });
 }
 
+function initPostersShowcase() {
+  const boxBtn = document.getElementById('posterBoxBtn');
+  const panel = document.getElementById('postersShowcasePanel');
+  const closeBtn = document.getElementById('postersClose');
+  const ctaEl = document.getElementById('posterBoxCta');
+  if (!boxBtn || !panel) return;
+
+  function setOpen(open) {
+    panel.hidden = !open;
+    boxBtn.classList.toggle('is-active', open);
+    boxBtn.setAttribute('aria-expanded', String(open));
+    if (ctaEl) ctaEl.textContent = open ? 'Hide Designs ↑' : 'View Designs →';
+    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
+  }
+
+  boxBtn.addEventListener('click', () => {
+    const willOpen = panel.hidden;
+    setOpen(willOpen);
+    if (willOpen) {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => setOpen(false));
+  }
+}
+
 /* ----------------------------------------------------------
-   10. LAZY-LOAD VIDEO PREVIEWS (IntersectionObserver)
-       Videos use data-src instead of src so the browser
-       never fetches S3 until the card enters the viewport.
+   10. DYNAMIC S3 PORTFOLIO LOADER (3 BOXES + SEQUENTIAL PANEL)
    ---------------------------------------------------------- */
-function initVideoLazyLoad() {
-  const videos = document.querySelectorAll('video.work-card__preview[data-src]');
+const S3_BUCKET_BASE_URL = 'https://portfolio-vid.s3.us-east-1.amazonaws.com';
+const VIDEO_FILE_PATTERN = /\.(mp4|mov|webm|m4v|mkv)$/i;
+
+const PORTFOLIO_CATEGORIES = [
+  {
+    id: 'instagram-reels',
+    title: 'Instagram Reels',
+    singular: 'Reel',
+    subtitle: 'Social Media',
+    description: 'Vertical short-form edits, dynamic pacing & social-first storytelling.',
+    prefix: 'Instagram reels/',
+  },
+  {
+    id: 'paid-promotions',
+    title: 'Commercial & Paid Promotions',
+    singular: 'Promotion',
+    subtitle: 'Commercial & Brand',
+    description: 'Brand spots, product showcases & high-converting promotional edits.',
+    prefix: 'Commercial and Paid Promotions/',
+  },
+  {
+    id: 'cinematic-videos',
+    title: 'Cinematic Videos',
+    singular: 'Cinematic',
+    subtitle: 'Visual Storytelling',
+    description: 'Narrative films, weddings, automotive reels & atmospheric color grades.',
+    prefix: 'Cinematic Videos/',
+  },
+];
+
+function encodeS3Key(key) {
+  return key
+    .split('/')
+    .map(segment => encodeURIComponent(segment))
+    .join('/');
+}
+
+function formatVideoTitle(key, category, index) {
+  const filename = key.split('/').pop() || '';
+  const stem = filename.replace(/\.[^.]+$/, '').replace(/[_+]+/g, ' ').trim();
+  const seq = String(index + 1).padStart(2, '0');
+
+  if (!stem || /^\d+$/.test(stem)) {
+    return `${category.singular} ${seq}`;
+  }
+  return stem;
+}
+
+function parseS3ListXml(xmlText, prefix) {
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new Error('Invalid XML response from S3');
+  }
+
+  const contents = Array.from(doc.getElementsByTagName('Contents'));
+  const items = [];
+
+  contents.forEach(node => {
+    const key = node.getElementsByTagName('Key')[0]?.textContent || '';
+    const sizeText = node.getElementsByTagName('Size')[0]?.textContent || '0';
+    const lastModified = node.getElementsByTagName('LastModified')[0]?.textContent || '';
+
+    if (!key || key.endsWith('/') || Number(sizeText) === 0 || !VIDEO_FILE_PATTERN.test(key)) {
+      return;
+    }
+
+    const relativeName = key.startsWith(prefix) ? key.slice(prefix.length) : key;
+    items.push({
+      key,
+      relativeName,
+      url: `${S3_BUCKET_BASE_URL}/${encodeS3Key(key)}`,
+      lastModified,
+    });
+  });
+
+  const isTruncated = doc.getElementsByTagName('IsTruncated')[0]?.textContent === 'true';
+  const nextToken = doc.getElementsByTagName('NextContinuationToken')[0]?.textContent || null;
+
+  return { items, isTruncated, nextToken };
+}
+
+async function fetchS3FolderVideos(prefix) {
+  const allItems = [];
+  let continuationToken = null;
+
+  do {
+    const params = new URLSearchParams({
+      'list-type': '2',
+      prefix,
+    });
+    if (continuationToken) {
+      params.set('continuation-token', continuationToken);
+    }
+
+    const response = await fetch(`${S3_BUCKET_BASE_URL}/?${params.toString()}`, {
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      throw new Error(`S3 list request failed (${response.status})`);
+    }
+
+    const xmlText = await response.text();
+    const parsed = parseS3ListXml(xmlText, prefix);
+    allItems.push(...parsed.items);
+    continuationToken = parsed.isTruncated ? parsed.nextToken : null;
+  } while (continuationToken);
+
+  return allItems.sort((a, b) =>
+    a.relativeName.localeCompare(b.relativeName, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    })
+  );
+}
+
+function createVideoCard(video, category, index) {
+  const seq = String(index + 1).padStart(2, '0');
+  const title = formatVideoTitle(video.key, category, index);
+  const year = video.lastModified ? new Date(video.lastModified).getFullYear() : '';
+  const metaText = year && !Number.isNaN(year)
+    ? `#${seq} · ${category.subtitle} · ${year}`
+    : `#${seq} · ${category.subtitle}`;
+
+  const card = document.createElement('div');
+  card.className = 'work-card';
+  card.tabIndex = 0;
+  card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', `Play ${title}`);
+  card.dataset.video = video.url;
+  card.dataset.title = title;
+
+  const thumb = document.createElement('div');
+  thumb.className = 'work-card__thumb';
+
+  const badge = document.createElement('span');
+  badge.className = 'work-card__index';
+  badge.textContent = seq;
+
+  const preview = document.createElement('video');
+  preview.className = 'work-card__preview';
+  preview.dataset.src = `${video.url}#t=0.1`;
+  preview.muted = true;
+  preview.loop = true;
+  preview.playsInline = true;
+  preview.preload = 'metadata';
+
+  const overlay = document.createElement('div');
+  overlay.className = 'work-card__overlay';
+  overlay.innerHTML = `
+    <div class="work-card__play">
+      <svg viewBox="0 0 24 24" fill="white" width="40" height="40"><path d="M8 5v14l11-7z"/></svg>
+    </div>
+    <p class="work-card__label"></p>
+  `;
+  overlay.querySelector('.work-card__label').textContent = category.title;
+
+  thumb.append(badge, preview, overlay);
+
+  const info = document.createElement('div');
+  info.className = 'work-card__info';
+
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+
+  const sub = document.createElement('span');
+  sub.textContent = metaText;
+
+  info.append(heading, sub);
+  card.append(thumb, info);
+
+  card.addEventListener('mouseenter', () => {
+    if (!preview.src && preview.dataset.src) {
+      preview.src = preview.dataset.src;
+      preview.load();
+    }
+    preview.currentTime = 0;
+    preview.play().catch(() => {});
+  });
+
+  card.addEventListener('mouseleave', () => {
+    preview.pause();
+    preview.currentTime = 0.1;
+  });
+
+  return card;
+}
+
+function initVideoLazyLoad(root = document) {
+  const videos = root.querySelectorAll('video.work-card__preview[data-src]');
   if (!videos.length) return;
 
   const observer = new IntersectionObserver((entries) => {
@@ -468,11 +681,163 @@ function initVideoLazyLoad() {
       }
     });
   }, {
-    rootMargin: '200px 0px', // start loading 200px before entering viewport
+    rootMargin: '40px 0px',
     threshold: 0,
   });
 
   videos.forEach(video => observer.observe(video));
+}
+
+async function initWorksFromS3() {
+  const boxesContainer = document.getElementById('videoCategoryBoxes');
+  const panel = document.getElementById('videoShowcasePanel');
+  const panelNum = document.getElementById('showcaseNum');
+  const panelTitle = document.getElementById('showcaseTitle');
+  const panelCount = document.getElementById('showcaseCount');
+  const panelBody = document.getElementById('videoShowcaseBody');
+  const closeBtn = document.getElementById('showcaseClose');
+  if (!boxesContainer || !panel || !panelBody) return;
+
+  const stateById = new Map(
+    PORTFOLIO_CATEGORIES.map(cat => [cat.id, { status: 'loading', videos: [], error: null }])
+  );
+  let activeCategoryId = null;
+
+  function renderCategoryBoxes() {
+    boxesContainer.innerHTML = '';
+
+    PORTFOLIO_CATEGORIES.forEach((category, idx) => {
+      const seq = String(idx + 1).padStart(2, '0');
+      const state = stateById.get(category.id);
+      const isActive = activeCategoryId === category.id;
+
+      let badgeText = 'Loading...';
+      if (state.status === 'fulfilled') {
+        const n = state.videos.length;
+        badgeText = `${n} ${n === 1 ? 'Video' : 'Videos'}`;
+      } else if (state.status === 'rejected') {
+        badgeText = 'S3 Access Needed';
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `category-box${isActive ? ' is-active' : ''}`;
+      btn.setAttribute('aria-expanded', String(isActive));
+      btn.setAttribute('aria-controls', 'videoShowcasePanel');
+      btn.innerHTML = `
+        <div class="category-box__top">
+          <span class="category-box__num">${seq}</span>
+          <span class="category-box__badge"></span>
+        </div>
+        <div class="category-box__body">
+          <h3 class="category-box__title"></h3>
+          <p class="category-box__desc"></p>
+          <span class="category-box__cta">${isActive ? 'Viewing Videos ↑' : 'View Videos →'}</span>
+        </div>
+      `;
+      btn.querySelector('.category-box__badge').textContent = badgeText;
+      btn.querySelector('.category-box__title').textContent = category.title;
+      btn.querySelector('.category-box__desc').textContent = category.description;
+
+      btn.addEventListener('click', () => {
+        if (activeCategoryId === category.id) {
+          closePanel();
+        } else {
+          openCategory(category.id, true);
+        }
+      });
+
+      boxesContainer.appendChild(btn);
+    });
+  }
+
+  function closePanel() {
+    activeCategoryId = null;
+    panel.hidden = true;
+    panelBody.innerHTML = '';
+    renderCategoryBoxes();
+    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
+  }
+
+  function openCategory(categoryId, shouldScroll = false) {
+    const idx = PORTFOLIO_CATEGORIES.findIndex(c => c.id === categoryId);
+    if (idx === -1) return;
+
+    activeCategoryId = categoryId;
+    const category = PORTFOLIO_CATEGORIES[idx];
+    const state = stateById.get(categoryId);
+
+    panelNum.textContent = String(idx + 1).padStart(2, '0');
+    panelTitle.textContent = category.title;
+    panelBody.innerHTML = '';
+
+    if (state.status === 'loading') {
+      panelCount.textContent = 'Fetching from S3...';
+      panelBody.innerHTML = `
+        <div class="works__loading">
+          <span class="works__spinner" aria-hidden="true"></span>
+          <span>Loading ${category.title} from S3...</span>
+        </div>
+      `;
+    } else if (state.status === 'fulfilled') {
+      const videos = state.videos;
+      panelCount.textContent = `${videos.length} ${videos.length === 1 ? 'Video' : 'Videos'} · Sequential Order`;
+      if (videos.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'works__empty';
+        empty.textContent = `No videos uploaded in ${category.title} yet.`;
+        panelBody.appendChild(empty);
+      } else {
+        const grid = document.createElement('div');
+        grid.className = 'works__grid';
+        videos.forEach((video, videoIdx) => {
+          grid.appendChild(createVideoCard(video, category, videoIdx));
+        });
+        panelBody.appendChild(grid);
+        initVideoLazyLoad(panelBody);
+      }
+    } else {
+      panelCount.textContent = 'S3 Permission / CORS Required';
+      const errorBox = document.createElement('div');
+      errorBox.className = 'works__empty works__empty--error';
+      errorBox.innerHTML = `
+        <span>Unable to fetch ${category.title} from S3.</span>
+        <small>Enable public s3:ListBucket permission and S3 CORS (GET) on bucket "portfolio-vid" so the browser can list files.</small>
+      `;
+      panelBody.appendChild(errorBox);
+    }
+
+    panel.hidden = false;
+    renderCategoryBoxes();
+    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
+    if (shouldScroll) {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closePanel);
+  }
+
+  renderCategoryBoxes();
+
+  const results = await Promise.allSettled(
+    PORTFOLIO_CATEGORIES.map(category => fetchS3FolderVideos(category.prefix))
+  );
+
+  PORTFOLIO_CATEGORIES.forEach((category, idx) => {
+    const res = results[idx];
+    if (res.status === 'fulfilled') {
+      stateById.set(category.id, { status: 'fulfilled', videos: res.value, error: null });
+    } else {
+      stateById.set(category.id, { status: 'rejected', videos: [], error: res.reason });
+    }
+  });
+
+  renderCategoryBoxes();
+  if (activeCategoryId) {
+    openCategory(activeCategoryId, false);
+  }
 }
 
 /* ----------------------------------------------------------
@@ -489,8 +854,9 @@ document.addEventListener('DOMContentLoaded', () => {
     initNav();
     initModal();
     initLightbox();
+    initPostersShowcase();
     initCursorGlow();
     initHamburger();
-    initVideoLazyLoad();
+    initWorksFromS3();
   });
 });
