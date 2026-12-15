@@ -14,36 +14,63 @@ window.scrollTo(0, 0);
   const canvas = document.getElementById('noiseCanvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  const TILE = 128;
+
+  // Generate one small noise tile once, then repeat it as a pattern.
+  // (Previously a full-window per-pixel image was regenerated on every resize.)
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = TILE;
+  const tileCtx = tile.getContext('2d');
+  const imageData = tileCtx.createImageData(TILE, TILE);
+  const data = imageData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const v = Math.random() * 255 | 0;
+    data[i] = data[i + 1] = data[i + 2] = v;
+    data[i + 3] = 255;
+  }
+  tileCtx.putImageData(imageData, 0, 0);
+  const pattern = ctx.createPattern(tile, 'repeat');
 
   function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    renderNoise();
+    // Cap the backing store: noise does not need devicePixelRatio resolution.
+    canvas.width = Math.min(window.innerWidth, 1600);
+    canvas.height = Math.min(window.innerHeight, 1000);
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  function renderNoise() {
-    const w = canvas.width;
-    const h = canvas.height;
-    const imageData = ctx.createImageData(w, h);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const v = Math.random() * 255 | 0;
-      data[i] = data[i + 1] = data[i + 2] = v;
-      data[i + 3] = 255;
-    }
-    ctx.putImageData(imageData, 0, 0);
-  }
-
+  let resizeTimer = null;
   resize();
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 150);
+  }, { passive: true });
 }());
 
 /* ----------------------------------------------------------
    2. GSAP HERO ENTRANCE ANIMATION
    ---------------------------------------------------------- */
 // With deferred scripts, 'load' may already have fired; handle both cases.
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function revealHeroWithoutAnimation() {
+  // Hero elements start at opacity:0 in CSS for the entrance animation.
+  // If GSAP fails to load (or the user prefers reduced motion), reveal them
+  // directly so the site is never left invisible.
+  document.querySelector('.hero')?.classList.add('no-anim');
+  ['heroContent', 'heroIntro', 'heroName', 'heroRole', 'heroCaption', 'heroActions', 'heroScroll']
+    .forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.opacity = '1';
+    });
+}
+
 function runHeroAnimation() {
-  gsap.registerPlugin(ScrollTrigger);
+  if (prefersReducedMotion || typeof gsap === 'undefined') {
+    revealHeroWithoutAnimation();
+    return;
+  }
+  if (typeof ScrollTrigger !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
   const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
 
@@ -107,6 +134,14 @@ if (document.readyState === 'complete') {
   runHeroAnimation();
 } else {
   window.addEventListener('load', runHeroAnimation);
+  // Safety net: never leave the hero invisible if 'load' is delayed by a
+  // slow asset or the animation library fails.
+  setTimeout(() => {
+    const content = document.getElementById('heroContent');
+    if (content && getComputedStyle(content).opacity === '0') {
+      revealHeroWithoutAnimation();
+    }
+  }, 3000);
 }
 
 /* ----------------------------------------------------------
@@ -230,90 +265,111 @@ function initModal() {
   const modalBackdrop = document.getElementById('modalBackdrop');
   const modalTitle = document.getElementById('modalTitle');
   const modalLoader = document.getElementById('modalLoader');
+  const modalError = document.getElementById('modalError');
+  const modalRetry = document.getElementById('modalRetry');
+  let lastFocused = null;
+  let currentSrc = '';
+  let currentTitle = '';
+  let closing = false;
 
-  /* ── loader visibility ── */
   function setLoader(visible) {
     if (modalLoader) modalLoader.hidden = !visible;
   }
+  function setError(visible) {
+    if (modalError) modalError.hidden = !visible;
+    if (visible) setLoader(false);
+  }
 
-  /* ── pause & fully release every preview video in the DOM ──
-     Prevents multiple simultaneous network streams.             */
+  /* Pause & fully release every preview video so only one stream downloads. */
   function releaseAllPreviews() {
     document.querySelectorAll('video.work-card__preview').forEach(v => {
       v.pause();
-      v.removeAttribute('src');
-      v.load();                     // abort any pending request
+      if (v.hasAttribute('src')) { v.removeAttribute('src'); v.load(); }
     });
-    /* also clear the active-hover card state */
     document.querySelectorAll('.work-card.is-previewing').forEach(c => {
       c.classList.remove('is-previewing');
     });
   }
+  // Exposed for the showcase panel, which removes cards from the DOM.
+  window.__releaseAllPreviews = releaseAllPreviews;
 
-  videoPlayer.addEventListener('loadstart', () => setLoader(true));
+  videoPlayer.addEventListener('loadstart', () => { setError(false); setLoader(true); });
   videoPlayer.addEventListener('waiting',   () => setLoader(true));
   videoPlayer.addEventListener('canplay',   () => setLoader(false));
-  videoPlayer.addEventListener('playing',   () => setLoader(false));
-  videoPlayer.addEventListener('error',     () => setLoader(false));
+  videoPlayer.addEventListener('playing',   () => { setLoader(false); setError(false); });
+  videoPlayer.addEventListener('error',     () => { if (currentSrc) setError(true); });
 
-  function openModal(videoSrc, title) {
-    releaseAllPreviews();           // stop every preview first
+  function loadAndPlay() {
+    setError(false);
     setLoader(true);
-
-    /* preload="none" on the player — only load when src is set here */
-    videoPlayer.preload = 'none';
-    videoPlayer.src = videoSrc;
-    videoPlayer.currentTime = 0;
-    modalTitle.textContent = title || '';
-    modal.classList.add('is-open');
-    document.body.style.overflow = 'hidden';
-
-    videoPlayer.play().then(() => {
-      if (videoPlayer.requestFullscreen)            videoPlayer.requestFullscreen();
-      else if (videoPlayer.webkitRequestFullscreen) videoPlayer.webkitRequestFullscreen();
-      else if (videoPlayer.webkitEnterFullscreen)   videoPlayer.webkitEnterFullscreen();
-      else if (videoPlayer.msRequestFullscreen)     videoPlayer.msRequestFullscreen();
-    }).catch(() => {});
+    videoPlayer.preload = 'auto';
+    videoPlayer.src = currentSrc;
+    videoPlayer.load();
+    const playPromise = videoPlayer.play();
+    if (playPromise) playPromise.catch(err => {
+      // Autoplay rejection is not a load failure; the user can press play.
+      console.warn('Video play() rejected:', err);
+      setLoader(false);
+    });
   }
 
-  /* Exit fullscreen → close modal */
+  function openModal(videoSrc, title) {
+    releaseAllPreviews();
+    closing = false;
+    currentSrc = videoSrc;
+    currentTitle = title || '';
+    lastFocused = document.activeElement;
+    modalTitle.textContent = currentTitle;
+    modal.classList.add('is-open');
+    document.body.style.overflow = 'hidden';
+    loadAndPlay();
+    // Best-effort fullscreen; never let it block playback.
+    try {
+      const fs = videoPlayer.requestFullscreen?.() ||
+                 videoPlayer.webkitRequestFullscreen?.() ||
+                 videoPlayer.webkitEnterFullscreen?.();
+      if (fs && typeof fs.catch === 'function') fs.catch(() => {});
+    } catch (_) { /* fullscreen unsupported — modal still works */ }
+    modalClose.focus();
+  }
+
+  if (modalRetry) modalRetry.addEventListener('click', loadAndPlay);
+
+  /* User exits fullscreen -> close modal (but not while we are closing it). */
   document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && modal.classList.contains('is-open')) closeModal();
+    if (!document.fullscreenElement && !closing && modal.classList.contains('is-open')) closeModal();
   });
   document.addEventListener('webkitfullscreenchange', () => {
-    if (!document.webkitFullscreenElement && modal.classList.contains('is-open')) closeModal();
+    if (!document.webkitFullscreenElement && !closing && modal.classList.contains('is-open')) closeModal();
   });
 
   function closeModal() {
+    if (!modal.classList.contains('is-open')) return;
+    closing = true;
     modal.classList.remove('is-open');
     document.body.style.overflow = '';
     setLoader(false);
+    setError(false);
+    currentSrc = '';
     videoPlayer.pause();
-    setTimeout(() => {
-      videoPlayer.removeAttribute('src');
-      videoPlayer.load();
-    }, 350);
+    videoPlayer.removeAttribute('src');
+    videoPlayer.load(); // stop downloading immediately
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
   }
 
-  /* ── Event delegation on the showcase body (dynamic cards) ── */
   const worksContainer = document.getElementById('videoShowcaseBody');
   if (worksContainer) {
     worksContainer.addEventListener('click', e => {
       const card = e.target.closest('.work-card');
-      if (!card) return;
-      const videoSrc = card.dataset.video;
-      const title    = card.dataset.title;
-      if (videoSrc) openModal(videoSrc, title);
+      if (card?.dataset.video) openModal(card.dataset.video, card.dataset.title);
     });
-
     worksContainer.addEventListener('keydown', e => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const card = e.target.closest('.work-card');
-      if (!card) return;
+      if (!card?.dataset.video) return;
       e.preventDefault();
-      const videoSrc = card.dataset.video;
-      const title    = card.dataset.title;
-      if (videoSrc) openModal(videoSrc, title);
+      openModal(card.dataset.video, card.dataset.title);
     });
   }
 
@@ -321,10 +377,13 @@ function initModal() {
   modalBackdrop.addEventListener('click', closeModal);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
-    if (e.key === ' '      && modal.classList.contains('is-open')) {
+    if (!modal.classList.contains('is-open')) return;
+    if (e.key === 'Escape') closeModal();
+    // Space toggles playback only when it would not hijack a focused
+    // button or the native video controls.
+    if (e.key === ' ' && (e.target === document.body || e.target === modal)) {
       e.preventDefault();
-      videoPlayer.paused ? videoPlayer.play() : videoPlayer.pause();
+      videoPlayer.paused ? videoPlayer.play().catch(() => {}) : videoPlayer.pause();
     }
   });
 }
@@ -333,7 +392,7 @@ function initModal() {
    7. CURSOR GLOW (DESKTOP)
    ---------------------------------------------------------- */
 function initCursorGlow() {
-  if (window.matchMedia('(pointer: coarse)').matches) return; // skip touch devices
+  if (prefersReducedMotion || window.matchMedia('(pointer: coarse)').matches) return; // skip touch / reduced-motion
 
   const glow = document.createElement('div');
   glow.id = 'cursorGlow';
@@ -367,6 +426,7 @@ function initHamburger() {
   function openMenu() {
     links.classList.add('is-open');
     btn.classList.add('is-active');
+    btn.setAttribute('aria-expanded', 'true');
     document.body.style.overflow = 'hidden';
     // Animate spans to X
     const spans = btn.querySelectorAll('span');
@@ -378,6 +438,7 @@ function initHamburger() {
   function closeMenu() {
     links.classList.remove('is-open');
     btn.classList.remove('is-active');
+    btn.setAttribute('aria-expanded', 'false');
     document.body.style.overflow = '';
     const spans = btn.querySelectorAll('span');
     spans[0].style.cssText = '';
@@ -412,17 +473,23 @@ function initLightbox() {
   const lightboxClose = document.getElementById('lightboxClose');
   const lightboxBackdrop = document.getElementById('lightboxBackdrop');
 
+  let lastFocused = null;
+
   function openLightbox(src, alt) {
+    lastFocused = document.activeElement;
     lightboxImg.src = src;
     lightboxImg.alt = alt || '';
     lightbox.classList.add('is-open');
     document.body.style.overflow = 'hidden';
+    lightboxClose.focus();
   }
 
   function closeLightbox() {
     lightbox.classList.remove('is-open');
     document.body.style.overflow = '';
-    setTimeout(() => { lightboxImg.src = ''; }, 350);
+    // removeAttribute (not src='') avoids a request for the page itself.
+    setTimeout(() => { lightboxImg.removeAttribute('src'); }, 350);
+    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
   }
 
   document.querySelectorAll('.photo-item[data-src]').forEach(item => {
@@ -482,6 +549,10 @@ function initPostersShowcase() {
 const S3_BUCKET_BASE_URL = 'https://portfolio-vid.s3.us-east-1.amazonaws.com';
 const CLOUDFRONT_BASE_URL = 'https://dxg7rsklfwdxn.cloudfront.net';
 const VIDEO_FILE_PATTERN = /\.(mp4|mov|webm|m4v|mkv)$/i;
+// Poster convention: an image with the same key as the video, e.g.
+// "Instagram reels/1.jpg" next to "Instagram reels/1.mp4".
+const POSTER_FILE_PATTERN = /\.(jpe?g|png|webp)$/i;
+const POSTER_PRIORITY = { jpg: 0, jpeg: 1, webp: 2, png: 3 };
 
 const PORTFOLIO_CATEGORIES = [
   {
@@ -535,58 +606,101 @@ function parseS3ListXml(xmlText, prefix) {
   }
 
   const contents = Array.from(doc.getElementsByTagName('Contents'));
-  const items = [];
+  const videos = [];
+  const postersByStem = new Map();
 
   contents.forEach(node => {
     const key = node.getElementsByTagName('Key')[0]?.textContent || '';
     const sizeText = node.getElementsByTagName('Size')[0]?.textContent || '0';
     const lastModified = node.getElementsByTagName('LastModified')[0]?.textContent || '';
+    if (!key || key.endsWith('/') || Number(sizeText) === 0) return;
 
-    if (!key || key.endsWith('/') || Number(sizeText) === 0 || !VIDEO_FILE_PATTERN.test(key)) {
+    const stem = key.replace(/\.[^.]+$/, '');
+    if (POSTER_FILE_PATTERN.test(key)) {
+      const ext = key.split('.').pop().toLowerCase();
+      const existing = postersByStem.get(stem);
+      if (!existing || POSTER_PRIORITY[ext] < existing.priority) {
+        postersByStem.set(stem, {
+          priority: POSTER_PRIORITY[ext],
+          url: `${CLOUDFRONT_BASE_URL}/${encodeS3Key(key)}`,
+        });
+      }
       return;
     }
+    if (!VIDEO_FILE_PATTERN.test(key)) return;
 
     const relativeName = key.startsWith(prefix) ? key.slice(prefix.length) : key;
-    items.push({
+    videos.push({
       key,
+      stem,
       relativeName,
       url: `${CLOUDFRONT_BASE_URL}/${encodeS3Key(key)}`,
       lastModified,
+      posterUrl: null,
     });
+  });
+
+  // Attach matching poster images (same stem, image extension).
+  videos.forEach(video => {
+    video.posterUrl = postersByStem.get(video.stem)?.url || null;
+    delete video.stem;
   });
 
   const isTruncated = doc.getElementsByTagName('IsTruncated')[0]?.textContent === 'true';
   const nextToken = doc.getElementsByTagName('NextContinuationToken')[0]?.textContent || null;
 
-  return { items, isTruncated, nextToken };
+  const posters = {};
+  postersByStem.forEach((value, stem) => { posters[stem] = value.url; });
+  return { items: videos, posters, isTruncated, nextToken };
+}
+
+async function fetchWithTimeout(url, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    // Default cache mode (not no-store) so the browser/CDN can cache the
+    // listing between visits; S3/CloudFront headers decide freshness.
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchS3FolderVideos(prefix) {
   const allItems = [];
+  const posterUrlsByStem = new Map();
   let continuationToken = null;
 
   do {
-    const params = new URLSearchParams({
-      'list-type': '2',
-      prefix,
-    });
-    if (continuationToken) {
-      params.set('continuation-token', continuationToken);
+    const params = new URLSearchParams({ 'list-type': '2', prefix });
+    if (continuationToken) params.set('continuation-token', continuationToken);
+    const url = `${S3_BUCKET_BASE_URL}/?${params.toString()}`;
+
+    let response;
+    try {
+      response = await fetchWithTimeout(url);
+      if (!response.ok) throw new Error(`S3 list request failed (${response.status})`);
+    } catch (err) {
+      // One retry for transient network/timeout failures.
+      console.warn(`Retrying video list for "${prefix}":`, err);
+      response = await fetchWithTimeout(url);
+      if (!response.ok) throw new Error(`S3 list request failed (${response.status})`);
     }
 
-    const response = await fetch(`${S3_BUCKET_BASE_URL}/?${params.toString()}`, {
-      cache: 'no-store',
+    const parsed = parseS3ListXml(await response.text(), prefix);
+    Object.entries(parsed.posters || {}).forEach(([stem, url]) => {
+      posterUrlsByStem.set(stem, url);
     });
-
-    if (!response.ok) {
-      throw new Error(`S3 list request failed (${response.status})`);
-    }
-
-    const xmlText = await response.text();
-    const parsed = parseS3ListXml(xmlText, prefix);
     allItems.push(...parsed.items);
     continuationToken = parsed.isTruncated ? parsed.nextToken : null;
   } while (continuationToken);
+
+  // A poster could appear on a different listing page than its video.
+  allItems.forEach(item => {
+    if (!item.posterUrl) {
+      item.posterUrl = posterUrlsByStem.get(item.key.replace(/\.[^.]+$/, '')) || null;
+    }
+  });
 
   return allItems.sort((a, b) =>
     a.relativeName.localeCompare(b.relativeName, undefined, {
@@ -604,7 +718,6 @@ function createVideoCard(video, category, index) {
     ? `#${seq} · ${category.subtitle} · ${year}`
     : `#${seq} · ${category.subtitle}`;
 
-  /* ── card wrapper ── */
   const card = document.createElement('div');
   card.className = 'work-card';
   card.tabIndex  = 0;
@@ -613,48 +726,50 @@ function createVideoCard(video, category, index) {
   card.dataset.video = video.url;
   card.dataset.title = title;
 
-  /* ── thumb shell ── */
   const thumb = document.createElement('div');
   thumb.className = 'work-card__thumb';
 
-  /* sequence badge */
   const badge = document.createElement('span');
   badge.className = 'work-card__index';
   badge.textContent = seq;
+  thumb.appendChild(badge);
 
-  /* ── thumbnail image (shown before video loads, lazy) ──
-     Appending #t=0.1 to the CloudFront URL lets mobile Safari
-     fetch the first frame as a poster; for other browsers we
-     fall back to a gradient placeholder until hover.           */
-  const thumbImg = document.createElement('img');
-  thumbImg.className    = 'work-card__thumb-img';
-  thumbImg.alt          = '';
-  thumbImg.loading      = 'lazy';
-  thumbImg.decoding     = 'async';
-  thumbImg.dataset.src  = `${video.url}#t=0.1`; // used for poster attr via IntersectionObserver
-  /* Gradient placeholder colour while image is off-screen */
-  thumbImg.style.cssText = 'opacity:0;transition:opacity 0.4s ease;';
-  thumbImg.addEventListener('load', () => {
-    thumbImg.classList.add('is-loaded');
-    thumb.classList.add('has-media');
-  });
-  thumbImg.addEventListener('error', () => {
-    /* On error (e.g. CORS / no image track) hide the broken img */
-    thumbImg.style.display = 'none';
-  });
+  /* Thumbnail: only a real poster image (same S3 key, image extension).
+     Never use the MP4 URL as an <img>/poster — that is not an image and
+     wastes a request on a huge file. Without a poster, the gradient
+     placeholder + play button show, and zero video bytes are downloaded
+     until hover/click. */
+  if (video.posterUrl) {
+    const thumbImg = document.createElement('img');
+    thumbImg.className = 'work-card__thumb-img';
+    thumbImg.alt = '';
+    thumbImg.width = 1280;
+    thumbImg.height = 800;
+    thumbImg.loading = 'lazy';
+    thumbImg.decoding = 'async';
+    thumbImg.dataset.src = video.posterUrl;
+    thumbImg.addEventListener('load', () => {
+      thumbImg.classList.add('is-loaded');
+      thumb.classList.add('has-media');
+    });
+    thumbImg.addEventListener('error', () => {
+      thumbImg.remove();
+      thumb.classList.remove('has-media');
+    });
+    thumb.appendChild(thumbImg);
+  }
 
-  /* ── actual preview video — preload="none", src set only on hover ── */
+  /* Preview video: preload="none", src set only on hover (desktop). */
   const preview = document.createElement('video');
   preview.className   = 'work-card__preview';
   preview.muted       = true;
   preview.loop        = true;
   preview.playsInline = true;
-  preview.preload     = 'none';          // ← zero bytes until user interacts
-  /* poster frame: same first-frame URL; browsers will fetch only the
-     image portion which is negligible vs. loading the full video     */
-  preview.dataset.src = video.url;       // real src set on hover via IntersectionObserver
+  preview.preload     = 'none';
+  preview.dataset.src = video.url;
+  if (video.posterUrl) preview.dataset.poster = video.posterUrl;
+  thumb.appendChild(preview);
 
-  /* ── overlay (play button + label) ── */
   const overlay = document.createElement('div');
   overlay.className = 'work-card__overlay';
   overlay.innerHTML = `
@@ -664,10 +779,8 @@ function createVideoCard(video, category, index) {
     <p class="work-card__label"></p>
   `;
   overlay.querySelector('.work-card__label').textContent = category.title;
+  thumb.appendChild(overlay);
 
-  thumb.append(badge, thumbImg, preview, overlay);
-
-  /* ── info row ── */
   const info    = document.createElement('div');
   info.className = 'work-card__info';
   const heading  = document.createElement('h3');
@@ -678,86 +791,78 @@ function createVideoCard(video, category, index) {
 
   card.append(thumb, info);
 
-  /* ── Hover: play silent preview (loads src on first hover only) ── */
-  card.addEventListener('mouseenter', () => {
-    /* Stop any other previewing card first (single-video rule) */
-    document.querySelectorAll('.work-card.is-previewing').forEach(other => {
-      if (other === card) return;
-      const otherVid = other.querySelector('.work-card__preview');
-      if (otherVid) {
-        otherVid.pause();
-        otherVid.removeAttribute('src');
-        otherVid.load();
-      }
-      other.classList.remove('is-previewing');
+  /* Hover preview: desktop fine-pointer only (no hover on touch). */
+  const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  let releaseTimer = null;
+
+  function releasePreview() {
+    preview.pause();
+    if (preview.hasAttribute('src')) {
+      preview.removeAttribute('src');
+      preview.load(); // abort continued downloading of a huge file
+    }
+    card.classList.remove('is-previewing');
+  }
+  card.__releasePreview = releasePreview;
+
+  if (canHover && !prefersReducedMotion) {
+    card.addEventListener('mouseenter', () => {
+      clearTimeout(releaseTimer);
+      // Single-preview rule: stop every other card first.
+      document.querySelectorAll('.work-card.is-previewing').forEach(other => {
+        if (other !== card && other.__releasePreview) other.__releasePreview();
+      });
+      if (!preview.src && preview.dataset.src) preview.src = preview.dataset.src;
+      card.classList.add('is-previewing');
+      preview.currentTime = 0;
+      preview.play().catch(() => {});
     });
 
-    /* Assign src lazily on first hover if not already set */
-    if (!preview.src && preview.dataset.src) {
-      preview.src = preview.dataset.src;
-    }
-    card.classList.add('is-previewing');
-    preview.currentTime = 0;
-    preview.play().catch(() => {});
-  });
-
-  card.addEventListener('mouseleave', () => {
-    preview.pause();
-    preview.currentTime = 0;
-    card.classList.remove('is-previewing');
-    /* Keep src so next hover starts instantly — don't free it here */
-  });
+    card.addEventListener('mouseleave', () => {
+      preview.pause();
+      card.classList.remove('is-previewing');
+      // Release shortly after leaving so a brief re-hover is instant,
+      // but the browser stops streaming a multi-hundred-MB file.
+      clearTimeout(releaseTimer);
+      releaseTimer = setTimeout(releasePreview, 1500);
+    });
+  }
 
   return card;
 }
 
 /* ----------------------------------------------------------
    VIDEO LAZY LOAD — IntersectionObserver
-   Two jobs:
-   1. Set <img.work-card__thumb-img> src so the thumbnail appears
-      when the card approaches the viewport.
-   2. Set <video>.poster (first-frame) so a frame shows even
-      before the user hovers — zero video bytes downloaded.
-   The actual video src is never set here; only on hover/click.
+   Loads poster images (and sets video.poster to the poster image)
+   as cards approach the viewport. The video src itself is never
+   set here; only on hover/click — zero video bytes until then.
    ---------------------------------------------------------- */
 function initVideoLazyLoad(root = document) {
   const thumbImgs = root.querySelectorAll('img.work-card__thumb-img[data-src]');
-  const videos    = root.querySelectorAll('video.work-card__preview[data-src]');
-
+  const videos    = root.querySelectorAll('video.work-card__preview[data-poster]');
   if (!thumbImgs.length && !videos.length) return;
 
+  function loadEl(el) {
+    if (el.tagName === 'IMG') {
+      if (!el.src && el.dataset.src) el.src = el.dataset.src;
+    } else if (!el.poster && el.dataset.poster) {
+      el.poster = el.dataset.poster;
+    }
+  }
+
   if (!('IntersectionObserver' in window)) {
-    /* Fallback: load everything immediately */
-    thumbImgs.forEach(img => { if (!img.src) img.src = img.dataset.src; });
-    videos.forEach(v   => { if (!v.poster) v.poster = `${v.dataset.src}#t=0.1`; });
+    thumbImgs.forEach(loadEl);
+    videos.forEach(loadEl);
     return;
   }
 
-  /* Single observer handles both thumb images and video poster frames */
   const mediaObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (!entry.isIntersecting) return;
-      const el = entry.target;
-
-      if (el.tagName === 'IMG') {
-        /* Thumbnail image */
-        if (!el.src && el.dataset.src) {
-          el.src = el.dataset.src;
-        }
-      } else if (el.tagName === 'VIDEO') {
-        /* Video poster frame — image request only, no video bytes */
-        if (!el.poster && el.dataset.src) {
-          el.poster = `${el.dataset.src}#t=0.1`;
-          el.closest('.work-card__thumb')?.classList.add('has-media');
-        }
-      }
-
-      mediaObserver.unobserve(el);
+      loadEl(entry.target);
+      mediaObserver.unobserve(entry.target);
     });
-  }, {
-    rootMargin: '300px 0px',   // 300px ahead → thumbnail ready before card is visible
-    threshold: 0,
-  });
+  }, { rootMargin: '300px 0px', threshold: 0 });
 
   thumbImgs.forEach(img => mediaObserver.observe(img));
   videos.forEach(v     => mediaObserver.observe(v));
@@ -791,7 +896,7 @@ async function initWorksFromS3() {
         const n = state.videos.length;
         badgeText = `${n} ${n === 1 ? 'Video' : 'Videos'}`;
       } else if (state.status === 'rejected') {
-        badgeText = 'S3 Access Needed';
+        badgeText = 'Unavailable';
       }
 
       const btn = document.createElement('button');
@@ -827,6 +932,7 @@ async function initWorksFromS3() {
   }
 
   function closePanel() {
+    if (window.__releaseAllPreviews) window.__releaseAllPreviews();
     activeCategoryId = null;
     panel.hidden = true;
     panelBody.innerHTML = '';
@@ -842,16 +948,17 @@ async function initWorksFromS3() {
     const category = PORTFOLIO_CATEGORIES[idx];
     const state = stateById.get(categoryId);
 
+    if (window.__releaseAllPreviews) window.__releaseAllPreviews();
     panelNum.textContent = String(idx + 1).padStart(2, '0');
     panelTitle.textContent = category.title;
     panelBody.innerHTML = '';
 
     if (state.status === 'loading') {
-      panelCount.textContent = 'Fetching from S3...';
+      panelCount.textContent = 'Loading videos...';
       panelBody.innerHTML = `
         <div class="works__loading">
           <span class="works__spinner" aria-hidden="true"></span>
-          <span>Loading ${category.title} from S3...</span>
+          <span>Loading ${category.title}...</span>
         </div>
       `;
     } else if (state.status === 'fulfilled') {
@@ -872,13 +979,14 @@ async function initWorksFromS3() {
         initVideoLazyLoad(panelBody);
       }
     } else {
-      panelCount.textContent = 'S3 Permission / CORS Required';
+      panelCount.textContent = 'Could not load videos';
       const errorBox = document.createElement('div');
       errorBox.className = 'works__empty works__empty--error';
       errorBox.innerHTML = `
-        <span>Unable to fetch ${category.title} from S3.</span>
-        <small>Enable public s3:ListBucket permission and S3 CORS (GET) on bucket "portfolio-vid" so the browser can list files.</small>
+        <span>Videos could not be loaded right now.</span>
+        <small>Please check your connection and refresh the page.</small>
       `;
+      console.error(`Failed to load ${category.title}:`, state.error);
       panelBody.appendChild(errorBox);
     }
 
@@ -921,7 +1029,7 @@ async function initWorksFromS3() {
 document.addEventListener('DOMContentLoaded', () => {
   // Wait a tick for GSAP to be loaded (from CDN in <head>)
   requestAnimationFrame(() => {
-    if (typeof gsap !== 'undefined') {
+    if (!prefersReducedMotion && typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
       gsap.registerPlugin(ScrollTrigger);
       initParallax();
       initSectionAnimations();

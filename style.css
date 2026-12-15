@@ -270,7 +270,7 @@ body {
   height: 100%;
   pointer-events: none;
   z-index: 6;
-  opacity: 0;
+  opacity: 0.05;
   mix-blend-mode: overlay;
 }
 
@@ -748,6 +748,7 @@ body {
 .work-card__overlay {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background: rgba(3, 5, 8, 0.7);
   display: flex;
   flex-direction: column;
@@ -787,6 +788,13 @@ body {
 .work-card:hover .work-card__thumb video { transform: scale(1.06); }
 .work-card:hover .work-card__overlay { opacity: 1; }
 
+/* No poster image yet: gradient placeholder with a visible play button */
+.work-card__thumb:not(.has-media) .work-card__overlay {
+  opacity: 1;
+  background: linear-gradient(155deg, rgba(13, 20, 32, 0.55), rgba(3, 5, 8, 0.85));
+}
+.work-card.is-previewing .work-card__overlay { opacity: 0; }
+
 /* ── Thumbnail image (lazy-loaded poster frame) ──
    Sits below the <video> in the stacking order.
    Fades in once the browser loads the image.      */
@@ -797,12 +805,13 @@ body {
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
   transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
   z-index: 0;
 }
 
 .work-card__thumb-img.is-loaded {
-  opacity: 1 !important;
+  opacity: 1;
 }
 
 /* Shimmer placeholder shown while thumbnail is loading */
@@ -1292,95 +1301,6 @@ body {
   transform: translateY(-3px);
 }
 
-/* ---- Right: Glass Card ---- */
-.contact__right {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.contact__glass {
-  position: relative;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(0,245,212,0.15);
-  border-radius: 20px;
-  padding: 2.8rem 2.4rem;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07);
-  width: 100%;
-  max-width: 380px;
-  overflow: hidden;
-}
-
-.contact__glass-blob {
-  position: absolute;
-  width: 220px; height: 220px;
-  background: radial-gradient(circle, rgba(0,245,212,0.12) 0%, transparent 70%);
-  top: -60px; right: -60px;
-  border-radius: 50%;
-  filter: blur(40px);
-  pointer-events: none;
-  animation: blobFloat 6s ease-in-out infinite alternate;
-}
-
-.contact__stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  padding: 1.2rem 0;
-}
-
-.contact__stat-num {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 3rem;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  background: linear-gradient(90deg, #00F5D4, #00C6FF);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.contact__stat-label {
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: #8b96ac;
-  letter-spacing: 0.05em;
-}
-
-.contact__divider {
-  height: 1px;
-  background: linear-gradient(to right, rgba(0,245,212,0.2), transparent);
-}
-
-.contact__availability {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 1.5rem;
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: #00F5D4;
-  letter-spacing: 0.05em;
-}
-
-.contact__avail-dot {
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: #00F5D4;
-  box-shadow: 0 0 8px rgba(0,245,212,0.8);
-  animation: pulse 2s ease-in-out infinite;
-  flex-shrink: 0;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%       { opacity: 0.6; transform: scale(1.4); }
-}
-
 /* ============================================
    FOOTER
    ============================================ */
@@ -1712,3 +1632,53 @@ body {
 img, video, canvas { max-width: 100%; display: block; }
 section { overflow-x: hidden; }
 
+
+/* Modal load error */
+.modal__error {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: rgba(3, 5, 8, 0.88);
+  color: var(--text-white);
+  font-size: 0.9rem;
+}
+.modal__error[hidden] { display: none; }
+
+/* Visible keyboard focus */
+a:focus-visible,
+button:focus-visible,
+.work-card:focus-visible,
+.photo-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Hero revealed without GSAP */
+.hero.no-anim .hero__content,
+.hero.no-anim .hero__intro,
+.hero.no-anim .hero__name,
+.hero.no-anim .hero__role,
+.hero.no-anim .hero__caption,
+.hero.no-anim .hero__actions,
+.hero.no-anim .hero__scroll {
+  opacity: 1;
+}
+
+/* Reduced motion: reveal hero, stop decorative animation */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .hero__content, .hero__intro, .hero__name, .hero__role,
+  .hero__caption, .hero__actions, .hero__scroll { opacity: 1; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
