@@ -280,15 +280,13 @@ function initModal() {
     if (visible) setLoader(false);
   }
 
-  /* Pause & fully release every preview video so only one stream downloads. */
+  /* Pause & release every preview so only one stream downloads.
+     Card-level release preserves automatic frame thumbnails. */
   function releaseAllPreviews() {
-    document.querySelectorAll('video.work-card__preview').forEach(v => {
-      v.pause();
-      if (v.hasAttribute('src')) { v.removeAttribute('src'); v.load(); }
+    document.querySelectorAll('.work-card').forEach(c => {
+      if (c.__releasePreview) c.__releasePreview();
     });
-    document.querySelectorAll('.work-card.is-previewing').forEach(c => {
-      c.classList.remove('is-previewing');
-    });
+    document.querySelectorAll('video.work-card__preview').forEach(v => v.pause());
   }
   // Exposed for the showcase panel, which removes cards from the DOM.
   window.__releaseAllPreviews = releaseAllPreviews;
@@ -710,6 +708,32 @@ async function fetchS3FolderVideos(prefix) {
   );
 }
 
+/* Automatic thumbnails: fetch only metadata + first frame (range request,
+   videos are faststart) for cards near the viewport. Limit concurrency so
+   opening a category does not fire many downloads at once. */
+const THUMB_MAX_CONCURRENT = 2;
+let thumbActive = 0;
+const thumbQueue = [];
+function enqueueThumbnail(task) {
+  return new Promise(resolve => {
+    const run = async () => {
+      thumbActive += 1;
+      try { await task(); } catch (_) { /* placeholder remains */ }
+      thumbActive -= 1;
+      resolve();
+      const next = thumbQueue.shift();
+      if (next) next();
+    };
+    if (thumbActive < THUMB_MAX_CONCURRENT) run();
+    else thumbQueue.push(run);
+  });
+}
+function shouldSkipAutoThumbnail() {
+  const conn = navigator.connection;
+  if (!conn) return false;
+  return Boolean(conn.saveData) || /(^|-)2g$/.test(conn.effectiveType || '');
+}
+
 function createVideoCard(video, category, index) {
   const seq   = String(index + 1).padStart(2, '0');
   const title = formatVideoTitle(video.key, category, index);
@@ -734,32 +758,35 @@ function createVideoCard(video, category, index) {
   badge.textContent = seq;
   thumb.appendChild(badge);
 
-  /* Thumbnail: only a real poster image (same S3 key, image extension).
-     Never use the MP4 URL as an <img>/poster — that is not an image and
-     wastes a request on a huge file. Without a poster, the gradient
-     placeholder + play button show, and zero video bytes are downloaded
-     until hover/click. */
-  if (video.posterUrl) {
-    const thumbImg = document.createElement('img');
-    thumbImg.className = 'work-card__thumb-img';
-    thumbImg.alt = '';
-    thumbImg.width = 1280;
-    thumbImg.height = 800;
-    thumbImg.loading = 'lazy';
-    thumbImg.decoding = 'async';
-    thumbImg.dataset.src = video.posterUrl;
-    thumbImg.addEventListener('load', () => {
-      thumbImg.classList.add('is-loaded');
-      thumb.classList.add('has-media');
-    });
-    thumbImg.addEventListener('error', () => {
-      thumbImg.remove();
+  /* Thumbnail image: a poster JPG in S3 (same key, image extension) is an
+     optional override. Without one, an automatic first-frame thumbnail is
+     captured from the video itself (see loadAutoThumbnail below) — no
+     manual thumbnails needed. Never use the MP4 URL as an <img>/poster. */
+  const thumbImg = document.createElement('img');
+  thumbImg.className = 'work-card__thumb-img';
+  thumbImg.alt = '';
+  thumbImg.width = 1280;
+  thumbImg.height = 800;
+  thumbImg.loading = 'lazy';
+  thumbImg.decoding = 'async';
+  if (video.posterUrl) thumbImg.dataset.src = video.posterUrl;
+  thumbImg.addEventListener('load', () => {
+    thumbImg.classList.add('is-loaded');
+    thumb.classList.add('has-media');
+  });
+  thumbImg.addEventListener('error', () => {
+    // Poster failed: fall back to the automatic frame thumbnail.
+    thumbImg.removeAttribute('src');
+    thumbImg.classList.remove('is-loaded');
+    if (!thumb.querySelector('video')?.hasAttribute('src')) {
       thumb.classList.remove('has-media');
-    });
-    thumb.appendChild(thumbImg);
-  }
+    }
+    loadAutoThumbnail();
+  });
+  thumb.appendChild(thumbImg);
 
-  /* Preview video: preload="none", src set only on hover (desktop). */
+  /* Preview video: preload="none" until the card nears the viewport
+     (automatic thumbnail) or the user hovers (desktop preview). */
   const preview = document.createElement('video');
   preview.className   = 'work-card__preview';
   preview.muted       = true;
@@ -768,7 +795,83 @@ function createVideoCard(video, category, index) {
   preview.preload     = 'none';
   preview.dataset.src = video.url;
   if (video.posterUrl) preview.dataset.poster = video.posterUrl;
+  else preview.dataset.autoThumb = '1';
   thumb.appendChild(preview);
+
+  /* --- Automatic first-frame thumbnail ---
+     Sets preload="metadata" + src "...#t=0.5": with faststart MP4s the
+     browser range-requests the moov box (tens of KB) plus the first
+     frame/GOP, then displays that frame. We then try to capture the frame
+     to a canvas image so the video stream can be fully released. Canvas
+     capture needs CORS (Access-Control-Allow-Origin) on the video;
+     CloudFront currently does not send it, so capture throws (tainted
+     canvas) and we keep the paused metadata frame visible instead —
+     preload="metadata" + paused means no continued streaming. */
+  let thumbState = video.posterUrl ? 'poster' : 'idle'; // idle|loading|captured|frame|failed|poster
+  function loadAutoThumbnail() {
+    if (thumbState !== 'idle' || shouldSkipAutoThumbnail()) return;
+    if (!document.contains(card)) return;
+    thumbState = 'loading';
+    enqueueThumbnail(() => new Promise(resolve => {
+      if (!document.contains(card)) { thumbState = 'idle'; resolve(); return; }
+      let settled = false;
+      const finish = state => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        preview.removeEventListener('loadeddata', onFrame);
+        preview.removeEventListener('seeked', onFrame);
+        preview.removeEventListener('error', onError);
+        thumbState = state;
+        resolve();
+      };
+      const onError = () => {
+        preview.removeAttribute('src');
+        preview.load();
+        thumb.classList.remove('has-media');
+        finish('failed'); // gradient placeholder + play button remain
+      };
+      const onFrame = () => {
+        if (preview.readyState < 2 || !preview.videoWidth) return;
+        // loadeddata can fire at t=0 before the #t=0.5 seek completes.
+        if (preview.currentTime < 0.4 && preview.duration > 1 && !preview.seeking) {
+          try { preview.currentTime = 0.5; } catch (_) {}
+          return; // wait for 'seeked'
+        }
+        if (preview.seeking) return;
+        preview.pause();
+        thumb.classList.add('has-media');
+        // Try canvas capture so the stream can be released completely.
+        try {
+          const scale = Math.min(1, 640 / preview.videoWidth);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(preview.videoWidth * scale);
+          canvas.height = Math.round(preview.videoHeight * scale);
+          canvas.getContext('2d').drawImage(preview, 0, 0, canvas.width, canvas.height);
+          thumbImg.src = canvas.toDataURL('image/jpeg', 0.72); // throws if tainted
+          preview.removeAttribute('src');
+          preview.load();
+          finish('captured');
+        } catch (_) {
+          finish('frame'); // keep paused first frame as the thumbnail
+        }
+      };
+      const timer = setTimeout(() => {
+        if (preview.readyState >= 2 && preview.videoWidth) {
+          preview.pause();
+          thumb.classList.add('has-media');
+          finish('frame');
+        } else onError();
+      }, 15000);
+      preview.addEventListener('loadeddata', onFrame);
+      preview.addEventListener('seeked', onFrame);
+      preview.addEventListener('error', onError);
+      preview.preload = 'metadata';
+      preview.src = `${video.url}#t=0.5`;
+      preview.load();
+    }));
+  }
+  card.__loadAutoThumbnail = loadAutoThumbnail;
 
   const overlay = document.createElement('div');
   overlay.className = 'work-card__overlay';
@@ -797,11 +900,18 @@ function createVideoCard(video, category, index) {
 
   function releasePreview() {
     preview.pause();
+    card.classList.remove('is-previewing');
+    if (thumbState === 'frame') {
+      // The paused video frame IS the thumbnail: keep src, seek back to it.
+      // preload="metadata" + paused stops continued streaming.
+      preview.preload = 'metadata';
+      try { preview.currentTime = 0.5; } catch (_) {}
+      return;
+    }
     if (preview.hasAttribute('src')) {
       preview.removeAttribute('src');
       preview.load(); // abort continued downloading of a huge file
     }
-    card.classList.remove('is-previewing');
   }
   card.__releasePreview = releasePreview;
 
@@ -812,9 +922,10 @@ function createVideoCard(video, category, index) {
       document.querySelectorAll('.work-card.is-previewing').forEach(other => {
         if (other !== card && other.__releasePreview) other.__releasePreview();
       });
+      preview.preload = 'auto';
       if (!preview.src && preview.dataset.src) preview.src = preview.dataset.src;
       card.classList.add('is-previewing');
-      preview.currentTime = 0;
+      try { preview.currentTime = 0; } catch (_) {}
       preview.play().catch(() => {});
     });
 
@@ -832,21 +943,25 @@ function createVideoCard(video, category, index) {
 }
 
 /* ----------------------------------------------------------
-   VIDEO LAZY LOAD — IntersectionObserver
-   Loads poster images (and sets video.poster to the poster image)
-   as cards approach the viewport. The video src itself is never
-   set here; only on hover/click — zero video bytes until then.
+   VIDEO LAZY LOAD — IntersectionObserver (300px ahead)
+   Poster JPG if one exists in S3; otherwise an automatic
+   first-frame thumbnail (metadata + first GOP via range
+   request, concurrency-limited, skipped on Save-Data/2G).
+   Full streaming still starts only on hover/click.
    ---------------------------------------------------------- */
 function initVideoLazyLoad(root = document) {
   const thumbImgs = root.querySelectorAll('img.work-card__thumb-img[data-src]');
-  const videos    = root.querySelectorAll('video.work-card__preview[data-poster]');
+  const videos    = root.querySelectorAll(
+    'video.work-card__preview[data-poster], video.work-card__preview[data-auto-thumb]');
   if (!thumbImgs.length && !videos.length) return;
 
   function loadEl(el) {
     if (el.tagName === 'IMG') {
       if (!el.src && el.dataset.src) el.src = el.dataset.src;
-    } else if (!el.poster && el.dataset.poster) {
-      el.poster = el.dataset.poster;
+    } else if (el.dataset.poster) {
+      if (!el.poster) el.poster = el.dataset.poster;
+    } else {
+      el.closest('.work-card')?.__loadAutoThumbnail?.();
     }
   }
 

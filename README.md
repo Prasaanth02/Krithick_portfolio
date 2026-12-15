@@ -31,28 +31,33 @@ Video categories are the S3 folder prefixes in `script.js`
 1. Upload the video to the matching folder in the `portfolio-vid` bucket,
    e.g. `Instagram reels/3.mp4`. Numeric names are shown in order
    ("Reel 03"); a descriptive filename becomes the card title.
-2. **Upload a poster image with the same name** next to it, e.g.
-   `Instagram reels/3.jpg`. This is the card thumbnail — without it the
-   card shows a gradient placeholder (the site never downloads video
-   bytes just to make a thumbnail). Recommended: JPG/WebP, ~1280px wide,
-   under ~150 KB. Supported: `.jpg`, `.jpeg`, `.webp`, `.png`
-   (jpg preferred if several exist).
+2. **Thumbnails are automatic** — no poster upload needed. When a card
+   nears the viewport, the browser range-requests only the video
+   metadata + first frame (faststart MP4) and shows that frame.
+   Optional override: upload a poster image with the same name, e.g.
+   `Instagram reels/3.jpg` (JPG/WebP, ~1280px, <150 KB; `.jpg`,
+   `.jpeg`, `.webp`, `.png` supported), and it is used instead.
 3. That's it — the site lists the bucket on load and picks it up.
    If a replaced file keeps the same name, invalidate that path in
    CloudFront so visitors don't get the cached old version.
 
 ## Performance principles in the code
 
-- **Zero video bytes until interaction.** Cards load only poster images
-  (lazy, via IntersectionObserver). Hover (desktop only) starts a muted
-  preview; leaving the card releases the stream after 1.5s so huge
-  files don't keep downloading. Click opens the modal player.
+- **Automatic thumbnails, minimal bytes.** Cards near the viewport
+  (IntersectionObserver, 300px ahead, max 2 at a time, skipped on
+  Save-Data/2G) fetch only metadata + first frame via range request
+  (`preload="metadata"`, `#t=0.5`) — the moov box is tens of KB plus
+  the first GOP, not the whole file. If CloudFront sends CORS headers
+  the frame is captured to an image and the stream released; otherwise
+  the paused frame stays as the thumbnail. Hover (desktop only) starts
+  a muted preview; leaving the card stops streaming after 1.5s.
+  Click opens the modal player.
 - Only one preview streams at a time.
 - S3 listing fetches are cacheable, with a 10s timeout and one retry.
 - Hero image is preloaded with `fetchpriority="high"`; fonts are
   trimmed to used weights with `display=swap`; GSAP is deferred and
   the hero still appears if the CDN fails or reduced motion is set.
-- `style.css?v=2` / `script.js?v=2` cache-busting — bump the version
+- `style.css?v=3` / `script.js?v=3` cache-busting — bump the version
   when deploying changes to those files.
 
 ## AWS settings still to configure (manual, in the AWS console)
@@ -64,9 +69,12 @@ These need account access and are **not** done by this repo:
    max-age=31536000, immutable` for videos and posters (invalidate on
    replace), and a short TTL (or `max-age=60`) for the S3 listing
    response so new uploads appear quickly but repeat visits are fast.
-2. **Generate poster JPGs** for the existing videos and upload them
-   next to each `.mp4` (see convention above). Until then cards show
-   gradient placeholders.
+2. **(Optional) CloudFront CORS for thumbnail capture.** Add a response
+   headers policy with `Access-Control-Allow-Origin: *` (or the site
+   origin) so the browser can capture the first frame to an image and
+   fully release each preview stream. Without it, automatic
+   thumbnails still work — the paused metadata frame is shown.
+   Poster JPGs are no longer required.
 3. **Compress / adaptive streaming.** Some originals are very large
    (a cinematic video is ~497 MB, a reel ~44 MB). Re-encode web
    versions (e.g. 1080p, H.264, faststart, ~8–16 Mbps) or move to
